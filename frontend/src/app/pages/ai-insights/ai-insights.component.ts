@@ -9,7 +9,8 @@ import {
   AnomalyResponse,
   CancellationRiskResponse,
   ForecastResponse,
-  PricingResponse
+  PricingResponse,
+  SegmentResponse
 } from '../../core/models/ai.model';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
 import { ErrorBannerComponent } from '../../shared/components/error-banner/error-banner.component';
@@ -45,6 +46,7 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
   anomalies: AnomalyResponse | null = null;
   risk: CancellationRiskResponse | null = null;
   pricing: PricingResponse | null = null;
+  segments: SegmentResponse | null = null;
 
   question = '';
   asking = false;
@@ -53,7 +55,8 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
     'What is the revenue forecast for next month?',
     'Which bookings are likely to cancel?',
     'Are there any unusual bookings?',
-    'Which hotel is performing best?'
+    'Which hotel is performing best?',
+    'What guest segments do we have?'
   ];
 
   ngOnInit(): void {
@@ -73,13 +76,15 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
         forecast: this.ai.getForecast(30),
         anomalies: this.ai.getAnomalies(8),
         risk: this.ai.getCancellationRisk(8),
-        pricing: this.ai.getPricing()
+        pricing: this.ai.getPricing(),
+        segments: this.ai.getSegments()
       }).subscribe({
         next: (r) => {
           this.forecast = r.forecast;
           this.anomalies = r.anomalies;
           this.risk = r.risk;
           this.pricing = r.pricing;
+          this.segments = r.segments;
           this.meta = r.forecast.meta;
           this.isLoading = false;
         },

@@ -7,7 +7,8 @@ import {
   AskResponse,
   CancellationRiskResponse,
   ForecastResponse,
-  PricingResponse
+  PricingResponse,
+  SegmentResponse
 } from '../models/ai.model';
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +32,10 @@ export class AiService {
 
   getPricing(): Observable<PricingResponse> {
     return this.http.get<PricingResponse>(`${this.baseUrl}/pricing`).pipe(catchError(this.handleError));
+  }
+
+  getSegments(): Observable<SegmentResponse> {
+    return this.http.get<SegmentResponse>(`${this.baseUrl}/segments`).pipe(catchError(this.handleError));
   }
 
   ask(question: string): Observable<AskResponse> {

@@ -79,6 +79,30 @@ export interface PricingResponse {
   days: PricingDay[];
 }
 
+export interface GuestSegment {
+  name: string;
+  bookings: number;
+  sharePct: number;
+  revenue: number;
+  revenueSharePct: number;
+  medianNightlyRate: number;
+  avgNights: number;
+  avgLeadTimeDays: number;
+  avgGuests: number;
+  weekendSharePct: number;
+  cancellationRatePct: number;
+  action: string;
+}
+
+export interface SegmentResponse {
+  meta: AiMeta;
+  model: string;
+  clusters?: number;
+  silhouette?: number;
+  segments: GuestSegment[];
+  note?: string;
+}
+
 export interface AskResponse {
   answer: string;
   engine: 'llm' | 'rules';

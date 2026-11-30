@@ -8,6 +8,7 @@
 | Feature | Model | Where |
 | --- | --- | --- |
 | 30-day revenue forecast (MAPE ~2.6% in a 28-day backtest on demo data) | Holt-Winters + booking-pickup blend | `ai-service/app/models.py` |
+| Guest segmentation with revenue share and a suggested action per segment | K-Means, cluster count chosen by silhouette score | `/api/ai/segments` |
 | Unusual-booking detection with plain-English reasons | Isolation Forest + robust z-score + room-capacity rules | `/api/ai/anomalies` |
 | Cancellation risk and expected revenue at risk | Random Forest classifier | `/api/ai/cancellation-risk` |
 | Recommended nightly rates for 14 days | Demand index from forecast | `/api/ai/pricing` |

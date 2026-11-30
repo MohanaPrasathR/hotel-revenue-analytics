@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from app import assistant, models
+from app import assistant, models, segments
 from app.data import daily_series, prepare
 from app.demo_data import generate_bookings
 from app.main import app
@@ -103,6 +103,33 @@ def test_api_endpoints(client):
     assert len(client.get("/api/ai/pricing").json()["days"]) == 14
     ans = client.post("/api/ai/ask", json={"question": "forecast next month"}).json()
     assert "forecast" in ans["answer"].lower()
+
+
+def test_segments_partition_all_bookings(df):
+    s = segments.guest_segments(df)
+    assert 3 <= s["clusters"] <= 6
+    assert sum(x["bookings"] for x in s["segments"]) == len(df)
+    assert sum(x["revenueSharePct"] for x in s["segments"]) == pytest.approx(100, abs=0.5)
+    names = [x["name"] for x in s["segments"]]
+    assert len(names) == len(set(names))
+    assert -1 <= s["silhouette"] <= 1
+
+
+def test_segments_are_reproducible(df):
+    assert segments.guest_segments(df) == segments.guest_segments(df)
+
+
+def test_segments_need_enough_bookings(df):
+    s = segments.guest_segments(df.head(20))
+    assert s["segments"] == []
+    assert "at least" in s["note"]
+
+
+def test_segments_endpoint_and_assistant(client):
+    body = client.get("/api/ai/segments").json()
+    assert body["segments"] and body["meta"]["dataSource"] == "demo"
+    ans = client.post("/api/ai/ask", json={"question": "What guest segments do we have?"}).json()
+    assert body["segments"][0]["name"] in ans["answer"]
 
 
 def test_ask_validates_input(client):

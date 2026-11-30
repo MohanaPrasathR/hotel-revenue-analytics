@@ -10,6 +10,7 @@ trains its models in memory, and serves the results to the Angular **AI Insights
 | `GET /api/ai/anomalies` | Bookings worth a manual review, each with a plain-English reason | Isolation Forest + robust z-score + room-capacity rules |
 | `GET /api/ai/cancellation-risk` | Upcoming bookings most likely to cancel, and expected revenue at risk | Random Forest classifier (class-balanced) |
 | `GET /api/ai/pricing` | Recommended nightly rate per room type for the next 14 days | Demand index = expected rooms ÷ same-weekday baseline, clamped to −15% / +25% |
+| `GET /api/ai/segments` | Groups bookings into guest segments with revenue share, behaviour and a suggested action | K-Means on lead time, nights, guests, nightly rate and weekend arrival; k (3-6) chosen by silhouette score |
 | `POST /api/ai/ask` | "Ask your data" questions in plain English | Rule-based intent engine; optional LLM that answers only from the computed metrics |
 | `GET /api/ai/overview` | Summary metrics and model quality | — |
 | `POST /api/ai/retrain` | Reload data and retrain now (otherwise every 10 minutes) | — |
@@ -56,5 +57,5 @@ uvicorn app.main:app --reload --port 8000              # docs at http://localhos
 ## Tests
 
 ```bash
-pytest -q        # 13 tests: feature engineering, each model, API contract, input validation
+pytest -q        # 17 tests: feature engineering, each model, API contract, input validation
 ```

@@ -14,7 +14,8 @@ import httpx
 import pandas as pd
 
 
-def build_context(df: pd.DataFrame, forecast: dict, anomalies: dict, risk: dict) -> dict:
+def build_context(df: pd.DataFrame, forecast: dict, anomalies: dict, risk: dict,
+                  segments: dict | None = None) -> dict:
     live = df[df["isCancelled"] == 0]
     today = pd.Timestamp.today().normalize()
     last90 = live[(live["checkInDate"] >= today - pd.Timedelta(days=90)) & (live["checkInDate"] < today)]
@@ -37,6 +38,8 @@ def build_context(df: pd.DataFrame, forecast: dict, anomalies: dict, risk: dict)
         "expectedRevenueAtRisk": risk.get("expectedRevenueAtRisk", 0),
         "highestRiskBookings": [f"#{b['bookingId']} {b['hotelName']} on {b['checkInDate']} "
                                 f"({b['cancellationRisk']:.0%})" for b in risk.get("items", [])[:3]],
+        "guestSegments": [f"{s['name']} ({s['sharePct']}% of bookings, {s['revenueSharePct']}% of revenue)"
+                          for s in (segments or {}).get("segments", [])],
     }
 
 
@@ -46,6 +49,9 @@ def _inr(x: float) -> str:
 
 def rule_answer(question: str, ctx: dict) -> str:
     q = question.lower()
+    if re.search(r"segment|cluster|(type|kind|group)s? of (guest|customer)|guest (type|group|profile)", q):
+        parts = "; ".join(ctx.get("guestSegments", [])) or "not enough bookings to segment yet"
+        return f"Guest segments by booking behaviour: {parts}."
     if re.search(r"forecast|next (month|30|week)|predict|expect|future", q):
         chg = ctx["forecastChangeVsLast30DaysPct"]
         trend = f", {abs(chg)}% {'up' if chg >= 0 else 'down'} on the last 30 days" if chg is not None else ""

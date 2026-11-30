@@ -2,7 +2,7 @@
   <div class="ai-header">
     <div>
       <h2 class="page-title">AI Insights</h2>
-      <p class="page-subtitle">Revenue forecast · anomaly detection · cancellation risk · rate recommendations</p>
+      <p class="page-subtitle">Revenue forecast · anomaly detection · cancellation risk · rate recommendations · guest segments</p>
     </div>
     <button (click)="load()" class="refresh-btn">↻ Refresh</button>
   </div>
@@ -111,6 +111,31 @@
             </tr>
           </tbody>
         </table>
+      </div>
+    </section>
+
+    <!-- Guest segments -->
+    <section class="card" *ngIf="segments">
+      <div class="card-head">
+        <h3>Guest segments</h3>
+        <span class="model-tag">{{ segments.model }}<ng-container *ngIf="segments.silhouette !== undefined"> · silhouette {{ segments.silhouette }}</ng-container></span>
+      </div>
+      <p class="muted" *ngIf="segments.note">{{ segments.note }}</p>
+      <div class="segment-grid">
+        <article class="segment" *ngFor="let s of segments.segments">
+          <h4>{{ s.name }}</h4>
+          <div class="segment-share">{{ s.revenueSharePct }}% <span class="muted">of revenue · {{ s.sharePct }}% of bookings</span></div>
+          <div class="share-bar"><span [style.width.%]="s.revenueSharePct"></span></div>
+          <dl>
+            <div><dt>Nightly rate</dt><dd>₹{{ s.medianNightlyRate | number: '1.0-0' }}</dd></div>
+            <div><dt>Stay</dt><dd>{{ s.avgNights }} nights</dd></div>
+            <div><dt>Lead time</dt><dd>{{ s.avgLeadTimeDays }} days</dd></div>
+            <div><dt>Guests</dt><dd>{{ s.avgGuests }}</dd></div>
+            <div><dt>Weekend arrivals</dt><dd>{{ s.weekendSharePct }}%</dd></div>
+            <div><dt>Cancellations</dt><dd>{{ s.cancellationRatePct }}%</dd></div>
+          </dl>
+          <p class="segment-action">{{ s.action }}</p>
+        </article>
       </div>
     </section>
 

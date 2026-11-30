@@ -26,3 +26,9 @@ yarn-error.log*
 Thumbs.db
 application-local.properties
 application-secret.properties
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc

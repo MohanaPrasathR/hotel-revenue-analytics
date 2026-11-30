@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import assistant, models
+from . import assistant, models, segments
 from .data import Dataset, load_dataset
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "600"))
@@ -46,9 +46,10 @@ class _Cache:
                 anomalies = models.detect_anomalies(df)
                 risk = models.cancellation_risk(df)
                 pricing = models.rate_recommendations(df, forecast)
+                guests = segments.guest_segments(df)
                 self.data, self._at = data, time.time()
-                self.results = {"forecast": forecast, "anomalies": anomalies, "risk": risk, "pricing": pricing,
-                                "context": assistant.build_context(df, forecast, anomalies, risk)}
+                self.results = {"forecast": forecast, "anomalies": anomalies, "risk": risk, "pricing": pricing, "segments": guests,
+                                "context": assistant.build_context(df, forecast, anomalies, risk, guests)}
             return self.data, self.results
 
 
@@ -101,6 +102,12 @@ def cancellation_risk(limit: int = Query(20, ge=1, le=50)) -> dict:
 def pricing() -> dict:
     data, r = cache.get()
     return {"meta": _meta(data), **r["pricing"]}
+
+
+@app.get("/api/ai/segments")
+def guest_segments() -> dict:
+    data, r = cache.get()
+    return {"meta": _meta(data), **r["segments"]}
 
 
 class AskRequest(BaseModel):
