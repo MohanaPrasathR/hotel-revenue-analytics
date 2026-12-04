@@ -107,31 +107,48 @@ class RateLimiterFilterTest {
     }
 
     @Test
-    @DisplayName("Should key clients by the first X-Forwarded-For address")
-    void shouldUseFirstForwardedForAddress() throws ServletException, IOException {
+    @DisplayName("Should ignore spoofed forwarding headers when no trusted proxy is configured")
+    void shouldIgnoreForwardingHeadersByDefault() throws ServletException, IOException {
         RateLimiterFilter strict = new RateLimiterFilter(1);
-        for (String forwarded : new String[]{"203.0.113.1, 10.0.0.1", "203.0.113.2, 10.0.0.1"}) {
+        MockHttpServletResponse second = null;
+        for (String spoofed : new String[]{"203.0.113.1", "203.0.113.2"}) {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/bookings");
             request.setRemoteAddr("10.0.0.1");
-            request.addHeader("X-Forwarded-For", forwarded);
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            strict.doFilter(request, response, filterChain);
-            assertThat(response.getStatus()).isEqualTo(200);
+            request.addHeader("X-Forwarded-For", spoofed);
+            request.addHeader("X-Real-IP", spoofed);
+            second = new MockHttpServletResponse();
+            strict.doFilter(request, second, filterChain);
         }
+        assertThat(second.getStatus()).isEqualTo(429);
     }
 
     @Test
-    @DisplayName("Should fall back to X-Real-IP when X-Forwarded-For is absent")
-    void shouldFallBackToRealIpHeader() throws ServletException, IOException {
-        RateLimiterFilter strict = new RateLimiterFilter(1);
+    @DisplayName("Should key clients by the proxy-set X-Real-IP when forwarding is trusted")
+    void shouldUseRealIpWhenTrusted() throws ServletException, IOException {
+        RateLimiterFilter trusted = new RateLimiterFilter(1, System::currentTimeMillis, true);
         for (String realIp : new String[]{"198.51.100.1", "198.51.100.2"}) {
             MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/bookings");
             request.setRemoteAddr("10.0.0.1");
             request.addHeader("X-Real-IP", realIp);
             MockHttpServletResponse response = new MockHttpServletResponse();
-            strict.doFilter(request, response, filterChain);
+            trusted.doFilter(request, response, filterChain);
             assertThat(response.getStatus()).isEqualTo(200);
         }
+    }
+
+    @Test
+    @DisplayName("Should use the proxy-appended (rightmost) X-Forwarded-For hop when trusted")
+    void shouldUseRightmostForwardedForHopWhenTrusted() throws ServletException, IOException {
+        RateLimiterFilter trusted = new RateLimiterFilter(1, System::currentTimeMillis, true);
+        MockHttpServletResponse second = null;
+        for (String forwarded : new String[]{"1.1.1.1, 198.51.100.7", "9.9.9.9, 198.51.100.7"}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/bookings");
+            request.setRemoteAddr("10.0.0.1");
+            request.addHeader("X-Forwarded-For", forwarded);
+            second = new MockHttpServletResponse();
+            trusted.doFilter(request, second, filterChain);
+        }
+        assertThat(second.getStatus()).isEqualTo(429);
     }
 
     @Test

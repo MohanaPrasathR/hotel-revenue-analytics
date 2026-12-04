@@ -34,6 +34,7 @@ services:
       DB_URL: jdbc:mysql://mysql-db:3306/stay_pulse_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       DB_USERNAME: root
       DB_PASSWORD: root
+      RATE_LIMIT_TRUST_FORWARDED_HEADERS: "true"   # API traffic arrives via the nginx frontend, which sets X-Real-IP
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/liveness || exit 1"]
       interval: 15s

@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -30,20 +32,31 @@ public class RateLimiterFilter extends OncePerRequestFilter {
 
     private final int maxRequests;
     private final java.util.function.LongSupplier clock;
+    private final boolean trustForwardedHeaders;
     private final AtomicLong lastEviction;
     private final ConcurrentHashMap<String, ClientRequestTracker> clientTrackers = new ConcurrentHashMap<>();
 
-    public RateLimiterFilter() {
-        this(DEFAULT_MAX_REQUESTS_PER_MINUTE);
+    /**
+     * Forwarded-address headers are ignored unless {@code app.rate-limit.trust-forwarded-headers=true}.
+     * Otherwise any client could bypass the limit by sending a different X-Forwarded-For on every request.
+     */
+    @Autowired
+    public RateLimiterFilter(@Value("${app.rate-limit.trust-forwarded-headers:false}") boolean trustForwardedHeaders) {
+        this(DEFAULT_MAX_REQUESTS_PER_MINUTE, System::currentTimeMillis, trustForwardedHeaders);
     }
 
     public RateLimiterFilter(int maxRequests) {
-        this(maxRequests, System::currentTimeMillis);
+        this(maxRequests, System::currentTimeMillis, false);
     }
 
     RateLimiterFilter(int maxRequests, java.util.function.LongSupplier clock) {
+        this(maxRequests, clock, false);
+    }
+
+    RateLimiterFilter(int maxRequests, java.util.function.LongSupplier clock, boolean trustForwardedHeaders) {
         this.maxRequests = maxRequests;
         this.clock = clock;
+        this.trustForwardedHeaders = trustForwardedHeaders;
         this.lastEviction = new AtomicLong(clock.getAsLong());
     }
 
@@ -94,13 +107,18 @@ public class RateLimiterFilter extends OncePerRequestFilter {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp.trim();
+        if (trustForwardedHeaders) {
+            // X-Real-IP is overwritten by the trusted proxy (nginx), so it cannot be spoofed by the client.
+            // The rightmost X-Forwarded-For entry is the one the proxy appended; the leftmost is client-controlled.
+            String xRealIp = request.getHeader("X-Real-IP");
+            if (xRealIp != null && !xRealIp.isBlank()) {
+                return xRealIp.trim();
+            }
+            String xForwardedFor = request.getHeader("X-Forwarded-For");
+            if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+                String[] hops = xForwardedFor.split(",");
+                return hops[hops.length - 1].trim();
+            }
         }
         return request.getRemoteAddr() != null ? request.getRemoteAddr() : "127.0.0.1";
     }

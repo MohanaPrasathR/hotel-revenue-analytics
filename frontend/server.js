@@ -68,8 +68,21 @@ const server = http.createServer((req, res) => {
   }
 
   // 2. SERVE STATIC ASSETS / SPA ROUTES
-  let reqPath = req.url.split('?')[0];
-  let filePath = path.join(DIST_DIR, reqPath === '/' ? 'index.html' : reqPath);
+  let reqPath;
+  try {
+    reqPath = decodeURIComponent(req.url.split('?')[0]);
+  } catch (decodeErr) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' });
+    res.end('Bad request');
+    return;
+  }
+  // Resolve inside DIST_DIR only: '..' segments must never escape the built app folder.
+  const filePath = path.resolve(DIST_DIR, '.' + reqPath);
+  if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain' });
+    res.end('Forbidden');
+    return;
+  }
 
   fs.stat(filePath, (err, stats) => {
     if (!err && stats.isFile()) {
