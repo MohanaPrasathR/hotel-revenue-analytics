@@ -46,7 +46,7 @@ import { RouterModule } from '@angular/router';
         <!-- Right Actions -->
         <div class="actions-section">
           <!-- Backend Live Connection Pill -->
-          <div class="status-pill" [class.connected]="backendOnline" [class.offline]="!backendOnline">
+          <div class="status-pill" [class.connected]="backendOnline" [class.offline]="!backendOnline" [title]="backendOnline ? 'API Connected' : 'API Offline'">
             <span class="status-dot"></span>
             <span class="status-label">{{ backendOnline ? 'API Connected' : 'API Offline' }}</span>
           </div>
@@ -93,6 +93,7 @@ import { RouterModule } from '@angular/router';
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      flex-shrink: 0;
     }
     .brand-logo {
       width: 2.5rem;
@@ -137,10 +138,19 @@ import { RouterModule } from '@angular/router';
       display: flex;
       align-items: center;
       gap: 0.5rem;
+      /* Shrink and scroll inside the bar instead of pushing the page wider than the screen. */
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .nav-links::-webkit-scrollbar {
+      display: none;
     }
     .nav-link {
       display: flex;
       align-items: center;
+      flex-shrink: 0;
+      white-space: nowrap;
       gap: 0.375rem;
       padding: 0.5rem 0.875rem;
       border-radius: 0.625rem;
@@ -164,6 +174,7 @@ import { RouterModule } from '@angular/router';
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      flex-shrink: 0;
     }
     .status-pill {
       display: flex;
@@ -239,8 +250,35 @@ import { RouterModule } from '@angular/router';
       50% { opacity: 0.4; }
     }
 
+    @media (max-width: 1200px) {
+      .brand-tag,
+      .brand-subtitle,
+      .status-label {
+        display: none;
+      }
+      .nav-link {
+        padding: 0.5rem 0.625rem;
+      }
+    }
+
+    /* Small screens: keep the links (they used to be hidden, leaving no way to change page)
+       on their own full-width row under the brand and actions. */
     @media (max-width: 900px) {
+      .navbar-container {
+        flex-wrap: wrap;
+        row-gap: 0.625rem;
+      }
       .nav-links {
+        order: 3;
+        flex-basis: 100%;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .navbar {
+        padding: 0.75rem 1rem;
+      }
+      .swagger-btn {
         display: none;
       }
     }
