@@ -103,6 +103,42 @@ export interface SegmentResponse {
   note?: string;
 }
 
+export interface RateModelResponse {
+  meta: AiMeta;
+  model: string;
+  metrics: {
+    holdoutMAPE: number;
+    baselineMAPE: number;
+    holdoutMAE: number;
+    intervalCoveragePct: number;
+    trainSize: number;
+    testSize: number;
+    testPeriod: string;
+  };
+  featureImportance: { feature: string; importance: number }[];
+  hotels: string[];
+  roomTypes: string[];
+  roomCapacity: Record<string, number>;
+}
+
+export interface RateQuoteRequest {
+  hotelName: string;
+  roomType: string;
+  checkInDate: string;
+  nights: number;
+  guests: number;
+}
+
+export interface RateQuoteResponse extends RateQuoteRequest {
+  leadTimeDays: number;
+  nightlyRate: number;
+  low: number;
+  high: number;
+  totalStay: number;
+  typicalNightlyRate: number | null;
+  vsTypicalPct: number | null;
+}
+
 export interface AskResponse {
   answer: string;
   engine: 'llm' | 'rules';

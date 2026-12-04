@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased — Stay Pulse rename and hardening
+## Unreleased — bug sweep and stay price estimator
+
+### Security
+- The dev server (`frontend/server.js`) served any file on disk through `..` paths (for example `/../../../../Windows/win.ini`); paths are now confined to the built app.
+- The rate limiter trusted client-supplied `X-Forwarded-For`, so any client could bypass it by changing the header; forwarding headers are now ignored unless `RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`.
+- The H2 console was reachable on the Docker (prod) API; the new `application-prod.properties` disables it and SQL logging.
+
+### Fixed
+- In Docker every browser request reached the API from the nginx container's address, so all users shared one 100 req/min bucket; nginx now sets `X-Real-IP`.
+- AI service: live data with enough rows but under 8 weeks of history made every AI endpoint fail with a 500; it now falls back to demo data, and with `DATA_SOURCE=api` returns a clear 422.
+- AI service: replaced pandas `weekday` accessors that are deprecated for removal.
+- AI Insights page would show `[object Object]` for AI-service validation errors (FastAPI returns them as a list); they now read as messages.
+
+### Added
+- Stay price estimator: gradient-boosted quantile regression that quotes a nightly rate and 80% range (`GET /api/ai/rate-model`, `POST /api/ai/rate-quote`) with a form on the AI Insights page.
+
+## Stay Pulse rename and hardening
 
 ### Renamed
 - Project is now **Stay Pulse** (previously "Hotel Revenue Analytics").

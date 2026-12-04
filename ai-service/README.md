@@ -11,6 +11,8 @@ trains its models in memory, and serves the results to the Angular **AI Insights
 | `GET /api/ai/cancellation-risk` | Upcoming bookings most likely to cancel, and expected revenue at risk | Random Forest classifier (class-balanced) |
 | `GET /api/ai/pricing` | Recommended nightly rate per room type for the next 14 days | Demand index = expected rooms ÷ same-weekday baseline, clamped to −15% / +25% |
 | `GET /api/ai/segments` | Groups bookings into guest segments with revenue share, behaviour and a suggested action | K-Means on lead time, nights, guests, nightly rate and weekend arrival; k (3-6) chosen by silhouette score |
+| `GET /api/ai/rate-model` | Stay price estimator accuracy, price drivers, and the hotels and room types it can quote | — |
+| `POST /api/ai/rate-quote` | Likely nightly rate and 80% range for a hotel, room type, check-in date, nights and guests | Gradient-boosted quantile regression (10th / 50th / 90th percentile) on hotel, room type, month, weekday, lead time, length of stay and guests |
 | `POST /api/ai/ask` | "Ask your data" questions in plain English | Rule-based intent engine; optional LLM that answers only from the computed metrics |
 | `GET /api/ai/overview` | Summary metrics and model quality | — |
 | `POST /api/ai/retrain` | Reload data and retrain now (otherwise every 10 minutes) | — |
@@ -25,6 +27,12 @@ It's then compared with what actually happened. On the demo dataset:
 | Seasonal naive (same weekday last week) | ~13.5% |
 | Holt-Winters only | ~10.4% |
 | **Holt-Winters + pickup blend (used)** | **~2.6%** |
+
+The stay price estimator is trained on earlier check-ins and scored on the most recent 20%,
+which it never saw. On the demo data it is off by about **5.8%** on average versus **6.9%** for the
+hotel-and-room median, and about 78% of real rates fall inside its 80% range (10th-90th percentile).
+Room type and hotel drive most of the price; the demo data has only mild seasonal swings, so real data
+with stronger seasons should show a bigger gain over the baseline.
 
 The cancellation model reports ROC-AUC, precision and recall on a stratified 25% hold-out set
 (~0.68 ROC-AUC on demo data, with lead time the strongest signal, as in published hotel
@@ -57,5 +65,5 @@ uvicorn app.main:app --reload --port 8000              # docs at http://localhos
 ## Tests
 
 ```bash
-pytest -q        # 17 tests: feature engineering, each model, API contract, input validation
+pytest -q        # 24 tests: feature engineering, each model, API contract, input validation
 ```

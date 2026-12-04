@@ -2,7 +2,7 @@
   <div class="ai-header">
     <div>
       <h2 class="page-title">AI Insights</h2>
-      <p class="page-subtitle">Revenue forecast · anomaly detection · cancellation risk · rate recommendations · guest segments</p>
+      <p class="page-subtitle">Revenue forecast · anomaly detection · cancellation risk · rate recommendations · price estimates · guest segments</p>
     </div>
     <button (click)="load()" class="refresh-btn">↻ Refresh</button>
   </div>
@@ -112,6 +112,65 @@
           </tbody>
         </table>
       </div>
+    </section>
+
+    <!-- Stay price estimator -->
+    <section class="card" *ngIf="rateModel">
+      <div class="card-head">
+        <h3>Stay price estimator</h3>
+        <span class="model-tag">{{ rateModel.model }}</span>
+      </div>
+      <p class="muted quote-intro">
+        Learned from past bookings. On {{ rateModel.metrics.testSize | number }} recent stays it never saw, it was off by
+        {{ rateModel.metrics.holdoutMAPE }}% on average (a hotel-and-room median: {{ rateModel.metrics.baselineMAPE }}%),
+        and {{ rateModel.metrics.intervalCoveragePct }}% of real rates fell inside its range.
+      </p>
+      <form class="quote-form" (ngSubmit)="getQuote()">
+        <label>
+          <span>Hotel</span>
+          <select name="quoteHotel" [(ngModel)]="quoteForm.hotelName">
+            <option *ngFor="let h of rateModel.hotels" [value]="h">{{ h }}</option>
+          </select>
+        </label>
+        <label>
+          <span>Room type</span>
+          <select name="quoteRoom" [(ngModel)]="quoteForm.roomType" (ngModelChange)="clampGuests()">
+            <option *ngFor="let rt of rateModel.roomTypes" [value]="rt">{{ rt | titlecase }}</option>
+          </select>
+        </label>
+        <label>
+          <span>Check-in</span>
+          <input type="date" name="quoteCheckIn" [(ngModel)]="quoteForm.checkInDate" [min]="minQuoteDate" [max]="maxQuoteDate" required />
+        </label>
+        <label>
+          <span>Nights</span>
+          <input type="number" name="quoteNights" [(ngModel)]="quoteForm.nights" min="1" max="30" required />
+        </label>
+        <label>
+          <span>Guests</span>
+          <input type="number" name="quoteGuests" [(ngModel)]="quoteForm.guests" min="1" [max]="guestCapacity" required />
+        </label>
+        <button type="submit" class="refresh-btn" [disabled]="quoting">{{ quoting ? 'Estimating…' : 'Estimate price' }}</button>
+      </form>
+      <p class="quote-error" *ngIf="quoteError" role="alert">{{ quoteError }}</p>
+      <div class="quote-result" *ngIf="quote" aria-live="polite">
+        <div class="kpi">
+          <span class="kpi-label">Nightly rate</span>
+          <span class="kpi-value">₹{{ quote.nightlyRate | number: '1.0-0' }}</span>
+          <span class="kpi-sub">Likely ₹{{ quote.low | number: '1.0-0' }} – ₹{{ quote.high | number: '1.0-0' }}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">Total for {{ quote.nights }} night{{ quote.nights === 1 ? '' : 's' }}</span>
+          <span class="kpi-value">₹{{ quote.totalStay | number: '1.0-0' }}</span>
+          <span class="kpi-sub">{{ quote.checkInDate | date: 'EEE d MMM y' }} · {{ quote.leadTimeDays }} days ahead</span>
+        </div>
+        <div class="kpi" *ngIf="quote.vsTypicalPct !== null">
+          <span class="kpi-label">Vs recent typical rate</span>
+          <span class="kpi-value">{{ quote.vsTypicalPct > 0 ? '+' : '' }}{{ quote.vsTypicalPct | number: '1.1-1' }}%</span>
+          <span class="kpi-sub">Typical {{ quote.roomType | titlecase }} here: ₹{{ quote.typicalNightlyRate | number: '1.0-0' }}</span>
+        </div>
+      </div>
+      <p class="muted small" *ngIf="topDrivers">Biggest price drivers: {{ topDrivers }}.</p>
     </section>
 
     <!-- Guest segments -->

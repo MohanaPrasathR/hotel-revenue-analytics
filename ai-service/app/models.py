@@ -56,6 +56,8 @@ def _forecast_at(nights: pd.DataFrame, cutoff: pd.Timestamp, horizon: int, col: 
     far-out dates trust the time-series model.
     """
     past = nights[nights["day"] < cutoff]
+    if past.empty:
+        raise ValueError("Need at least 8 weeks of history to forecast.")
     full = pd.date_range(past["day"].min(), cutoff - pd.Timedelta(days=1), freq="D")
     hist = past.groupby("day")[col].sum().reindex(full, fill_value=0.0).iloc[-365:]
     if len(hist) < 56:
@@ -261,7 +263,7 @@ def rate_recommendations(df: pd.DataFrame, forecast: dict, days: int = 14,
     """
     today = (today or pd.Timestamp.today()).normalize()
     series = daily_series(df).loc[: today - pd.Timedelta(days=1)].iloc[-56:]
-    weekday_avg = series.groupby(series.index.weekday)["roomsSold"].mean()
+    weekday_avg = series.groupby(series.index.day_of_week)["roomsSold"].mean()
     recent = df[(df["isCancelled"] == 0) & (df["checkInDate"] >= today - pd.Timedelta(days=90))
                 & (df["checkInDate"] < today)]
     base_adr = recent.groupby("roomType")["adr"].median()

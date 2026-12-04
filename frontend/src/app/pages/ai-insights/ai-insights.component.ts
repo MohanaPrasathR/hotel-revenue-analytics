@@ -1,7 +1,7 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription, forkJoin } from 'rxjs';
+import { Subscription, catchError, forkJoin, of } from 'rxjs';
 import { Chart, registerables } from 'chart.js';
 import { AiService } from '../../core/services/ai.service';
 import {
@@ -10,6 +10,9 @@ import {
   CancellationRiskResponse,
   ForecastResponse,
   PricingResponse,
+  RateModelResponse,
+  RateQuoteRequest,
+  RateQuoteResponse,
   SegmentResponse
 } from '../../core/models/ai.model';
 import { LoadingSpinnerComponent } from '../../shared/components/loading-spinner/loading-spinner.component';
@@ -47,6 +50,14 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
   risk: CancellationRiskResponse | null = null;
   pricing: PricingResponse | null = null;
   segments: SegmentResponse | null = null;
+  rateModel: RateModelResponse | null = null;
+
+  quoteForm: RateQuoteRequest = { hotelName: '', roomType: '', checkInDate: '', nights: 2, guests: 2 };
+  quote: RateQuoteResponse | null = null;
+  quoting = false;
+  quoteError = '';
+  readonly minQuoteDate = this.isoDate(0);
+  readonly maxQuoteDate = this.isoDate(365);
 
   question = '';
   asking = false;
@@ -77,7 +88,9 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
         anomalies: this.ai.getAnomalies(8),
         risk: this.ai.getCancellationRisk(8),
         pricing: this.ai.getPricing(),
-        segments: this.ai.getSegments()
+        segments: this.ai.getSegments(),
+        // Optional: with too little booking history the estimator is unavailable; the rest of the page still loads.
+        rateModel: this.ai.getRateModel().pipe(catchError(() => of(null)))
       }).subscribe({
         next: (r) => {
           this.forecast = r.forecast;
@@ -85,6 +98,8 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
           this.risk = r.risk;
           this.pricing = r.pricing;
           this.segments = r.segments;
+          this.rateModel = r.rateModel;
+          this.initQuoteForm();
           this.meta = r.forecast.meta;
           this.isLoading = false;
         },
@@ -114,6 +129,60 @@ export class AiInsightsComponent implements OnInit, OnDestroy {
         }
       })
     );
+  }
+
+  get guestCapacity(): number {
+    return this.rateModel?.roomCapacity[this.quoteForm.roomType] ?? 6;
+  }
+
+  get topDrivers(): string {
+    return (this.rateModel?.featureImportance ?? [])
+      .filter((f) => f.importance >= 0.01)
+      .slice(0, 3)
+      .map((f) => `${f.feature} (${Math.round(f.importance * 100)}%)`)
+      .join(', ');
+  }
+
+  clampGuests(): void {
+    if (this.quoteForm.guests > this.guestCapacity) this.quoteForm.guests = this.guestCapacity;
+  }
+
+  getQuote(): void {
+    if (this.quoting) return;
+    this.quoting = true;
+    this.quoteError = '';
+    this.subs.add(
+      this.ai.quoteRate({ ...this.quoteForm }).subscribe({
+        next: (q) => {
+          this.quote = q;
+          this.quoting = false;
+        },
+        error: (err: Error) => {
+          this.quote = null;
+          this.quoteError = err.message;
+          this.quoting = false;
+        }
+      })
+    );
+  }
+
+  private initQuoteForm(): void {
+    const m = this.rateModel;
+    if (!m || this.quoteForm.hotelName) return; // keep the user's choices across refreshes
+    this.quoteForm = {
+      hotelName: m.hotels[0] ?? '',
+      roomType: m.roomTypes.includes('DOUBLE') ? 'DOUBLE' : (m.roomTypes[0] ?? ''),
+      checkInDate: this.isoDate(14),
+      nights: 2,
+      guests: 2
+    };
+  }
+
+  private isoDate(offsetDays: number): string {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   }
 
   get pricingRoomTypes(): string[] {

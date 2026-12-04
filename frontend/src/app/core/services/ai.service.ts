@@ -8,6 +8,9 @@ import {
   CancellationRiskResponse,
   ForecastResponse,
   PricingResponse,
+  RateModelResponse,
+  RateQuoteRequest,
+  RateQuoteResponse,
   SegmentResponse
 } from '../models/ai.model';
 
@@ -38,15 +41,34 @@ export class AiService {
     return this.http.get<SegmentResponse>(`${this.baseUrl}/segments`).pipe(catchError(this.handleError));
   }
 
+  getRateModel(): Observable<RateModelResponse> {
+    return this.http.get<RateModelResponse>(`${this.baseUrl}/rate-model`).pipe(catchError(this.handleError));
+  }
+
+  quoteRate(request: RateQuoteRequest): Observable<RateQuoteResponse> {
+    return this.http
+      .post<RateQuoteResponse>(`${this.baseUrl}/rate-quote`, request)
+      .pipe(catchError(this.handleError));
+  }
+
   ask(question: string): Observable<AskResponse> {
     return this.http.post<AskResponse>(`${this.baseUrl}/ask`, { question }).pipe(catchError(this.handleError));
   }
 
   private handleError(error: HttpErrorResponse) {
-    const message =
-      error.status === 0
-        ? 'The AI service is not reachable. Start it with: cd ai-service && uvicorn app.main:app --port 8000'
-        : error.error?.detail ?? `AI service error (${error.status})`;
+    const detail = error.error?.detail;
+    let message = `AI service error (${error.status})`;
+    if (error.status === 0) {
+      message = 'The AI service is not reachable. Start it with: cd ai-service && uvicorn app.main:app --port 8000';
+    } else if (typeof detail === 'string') {
+      message = detail;
+    } else if (Array.isArray(detail)) {
+      // FastAPI request validation errors: [{ loc: ['body', 'nights'], msg: '...' }, ...]
+      message =
+        detail
+          .map((d: { loc?: unknown[]; msg?: string }) => [d.loc?.[d.loc.length - 1], d.msg].filter(Boolean).join(': '))
+          .join('; ') || message;
+    }
     return throwError(() => new Error(message));
   }
 }

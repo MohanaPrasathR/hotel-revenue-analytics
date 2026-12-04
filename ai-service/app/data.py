@@ -17,6 +17,7 @@ log = logging.getLogger(__name__)
 BOOKINGS_API_URL = os.getenv("BOOKINGS_API_URL", "http://localhost:8080/api/bookings")
 DATA_SOURCE = os.getenv("DATA_SOURCE", "auto").lower()  # auto | api | demo
 MIN_ROWS_FOR_ML = int(os.getenv("MIN_ROWS_FOR_ML", "300"))
+MIN_HISTORY_DAYS = 56  # the forecaster needs 8 weeks of realised check-ins
 ROOM_TYPES = ["SINGLE", "DOUBLE", "DELUXE", "SUITE", "PRESIDENTIAL"]
 
 
@@ -43,10 +44,17 @@ def load_dataset() -> Dataset:
         return Dataset(prepare(generate_bookings()), "demo", now, "DATA_SOURCE=demo")
     try:
         raw = fetch_from_api()
-        if DATA_SOURCE == "api" or len(raw) >= MIN_ROWS_FOR_ML:
-            return Dataset(prepare(raw), "api", now, f"{len(raw)} bookings from {BOOKINGS_API_URL}")
-        note = (f"Live API returned {len(raw)} bookings (< {MIN_ROWS_FOR_ML} needed for reliable models); "
-                "using synthetic demo history instead.")
+        live = prepare(raw) if len(raw) else None
+        if DATA_SOURCE == "api":
+            if live is None:
+                raise ValueError(f"The bookings API at {BOOKINGS_API_URL} returned no bookings.")
+            return Dataset(live, "api", now, f"{len(raw)} bookings from {BOOKINGS_API_URL}")
+        # Row count alone is not enough: 300 bookings made last week cannot train a weekly-seasonal forecast.
+        span_days = int((live["checkInDate"].max() - live["checkInDate"].min()).days) if live is not None else 0
+        if len(raw) >= MIN_ROWS_FOR_ML and span_days >= MIN_HISTORY_DAYS:
+            return Dataset(live, "api", now, f"{len(raw)} bookings from {BOOKINGS_API_URL}")
+        note = (f"Live API has {len(raw)} bookings over {span_days} days (models need {MIN_ROWS_FOR_ML}+ bookings "
+                f"spanning {MIN_HISTORY_DAYS}+ days); using synthetic demo history instead.")
     except Exception as exc:  # API down: stay useful in demo mode
         if DATA_SOURCE == "api":
             raise
@@ -67,7 +75,7 @@ def prepare(raw: pd.DataFrame) -> pd.DataFrame:
     df["nights"] = (df["checkOutDate"] - df["checkInDate"]).dt.days.clip(lower=1)
     df["adr"] = df["totalRevenue"] / df["nights"]
     df["leadTime"] = (df["checkInDate"] - df["createdAt"].dt.normalize()).dt.days.clip(lower=0)
-    df["checkInWeekday"] = df["checkInDate"].dt.weekday
+    df["checkInWeekday"] = df["checkInDate"].dt.day_of_week
     df["checkInMonth"] = df["checkInDate"].dt.month
     df["isCancelled"] = (df["bookingStatus"] == "CANCELLED").astype(int)
     df["roomTypeCode"] = df["roomType"].map({r: i for i, r in enumerate(ROOM_TYPES)}).fillna(1).astype(int)

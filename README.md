@@ -8,6 +8,7 @@
 | Feature | Model | Where |
 | --- | --- | --- |
 | 30-day revenue forecast (MAPE ~2.6% in a 28-day backtest on demo data) | Holt-Winters + booking-pickup blend | `ai-service/app/models.py` |
+| Stay price estimate with a likely range (holdout error ~5.8% vs 6.9% for a simple median) | Gradient-boosted quantile regression | `/api/ai/rate-quote` |
 | Guest segmentation with revenue share and a suggested action per segment | K-Means, cluster count chosen by silhouette score | `/api/ai/segments` |
 | Unusual-booking detection with plain-English reasons | Isolation Forest + robust z-score + room-capacity rules | `/api/ai/anomalies` |
 | Cancellation risk and expected revenue at risk | Random Forest classifier | `/api/ai/cancellation-risk` |
@@ -292,6 +293,7 @@ The application features a complete automated test suite:
 | `DB_DRIVER` | `org.h2.Driver` | JDBC driver class |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated allowed origin patterns |
 | `APP_SEED_ENABLED` | `true` | Seed sample reservations on an empty database |
+| `RATE_LIMIT_TRUST_FORWARDED_HEADERS` | `false` | Identify rate-limited clients by `X-Real-IP` set by a trusted proxy (`true` in `docker-compose.yml`) |
 
 ## 📄 Paging & Validation
 
@@ -304,8 +306,11 @@ Out-of-range `page` / `size` values return `400 Bad Request` with `errorCode: CO
 
 Every API response carries `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` headers.
 Clients exceeding **100 requests per minute** receive `429 Too Many Requests` with a `Retry-After` header.
-Clients are identified by the first `X-Forwarded-For` address, then `X-Real-IP`, then the socket address, so
-deploy the API behind a trusted proxy that overwrites these headers. Swagger, Actuator and the H2 console are exempt.
+By default clients are identified by their socket address and forwarding headers are ignored, because any client
+can set `X-Forwarded-For` to dodge the limit. Behind a proxy you control, set `RATE_LIMIT_TRUST_FORWARDED_HEADERS=true`:
+the API then uses the proxy-set `X-Real-IP` (or the last `X-Forwarded-For` hop). The Docker setup does this, and its
+nginx frontend overwrites both headers with the real client address. Swagger, Actuator and the H2 console are exempt.
+The H2 console is disabled under the `prod` profile.
 
 ## 📤 CSV Export Safety
 

@@ -1,16 +1,17 @@
-"""StayPulse AI service: forecasting, anomaly detection, cancellation risk,
-rate recommendations and a natural-language assistant over hotel bookings."""
+"""StayPulse AI service: forecasting, anomaly detection, cancellation risk, rate recommendations,
+guest segments, stay price estimates and a natural-language assistant over hotel bookings."""
 from __future__ import annotations
 
 import os
 import threading
 import time
+from datetime import date
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import assistant, models, segments
+from . import assistant, models, rate_model, segments
 from .data import Dataset, load_dataset
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "600"))
@@ -40,15 +41,24 @@ class _Cache:
     def get(self, force: bool = False) -> tuple[Dataset, dict]:
         with self._lock:
             if force or self.data is None or time.time() - self._at > CACHE_TTL_SECONDS:
-                data = load_dataset()
+                try:
+                    data = load_dataset()
+                    forecast = models.forecast_revenue(data.bookings, horizon=30)
+                except ValueError as exc:
+                    # Live data with too little history: say so instead of failing every endpoint with a 500.
+                    raise HTTPException(status_code=422, detail=str(exc)) from exc
                 df = data.bookings
-                forecast = models.forecast_revenue(df, horizon=30)
                 anomalies = models.detect_anomalies(df)
                 risk = models.cancellation_risk(df)
                 pricing = models.rate_recommendations(df, forecast)
                 guests = segments.guest_segments(df)
+                try:
+                    rates, rates_error = rate_model.train_rate_model(df), ""
+                except ValueError as exc:  # too few bookings: the other insights still work
+                    rates, rates_error = None, str(exc)
                 self.data, self._at = data, time.time()
                 self.results = {"forecast": forecast, "anomalies": anomalies, "risk": risk, "pricing": pricing, "segments": guests,
+                                "rateModel": rates, "rateModelError": rates_error,
                                 "context": assistant.build_context(df, forecast, anomalies, risk, guests)}
             return self.data, self.results
 
@@ -110,6 +120,35 @@ def guest_segments() -> dict:
     return {"meta": _meta(data), **r["segments"]}
 
 
+def _rate_model(r: dict) -> rate_model.RateModel:
+    if r["rateModel"] is None:
+        raise HTTPException(status_code=422, detail=r["rateModelError"])
+    return r["rateModel"]
+
+
+@app.get("/api/ai/rate-model")
+def rate_model_summary() -> dict:
+    data, r = cache.get()
+    return {"meta": _meta(data), **_rate_model(r).summary()}
+
+
+class QuoteRequest(BaseModel):
+    hotelName: str = Field(..., min_length=1, max_length=100)
+    roomType: str = Field(..., min_length=1, max_length=30)
+    checkInDate: date
+    nights: int = Field(2, ge=1, le=30)
+    guests: int = Field(2, ge=1, le=10)
+
+
+@app.post("/api/ai/rate-quote")
+def rate_quote(body: QuoteRequest) -> dict:
+    _, r = cache.get()
+    try:
+        return _rate_model(r).quote(body.hotelName, body.roomType, body.checkInDate, body.nights, body.guests)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
 
@@ -122,8 +161,5 @@ def ask(body: AskRequest) -> dict:
 
 @app.post("/api/ai/retrain")
 def retrain() -> dict:
-    try:
-        data, _ = cache.get(force=True)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    data, _ = cache.get(force=True)  # unusable data surfaces as a 422 from the cache
     return {"status": "retrained", "meta": _meta(data)}
